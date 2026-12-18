@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DataClean Studio — Clean CSV &amp; Excel files</title>
+<meta name="description" content="Upload a messy CSV or Excel file, fix duplicates, whitespace, dates and missing values, then download a clean copy.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%2334d399'/%3E%3Cpath d='M5 7h14M5 12h9M5 17h11' stroke='%23052e22' stroke-width='2.2' stroke-linecap='round' fill='none'/%3E%3C/svg%3E">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+tailwind.config = { theme: { extend: {
+  colors: { canvas:'#09090b', card:'#111113', raised:'#18181b', line:'rgba(255,255,255,0.08)', accent:'#34d399', accentdark:'#052e22' },
+  fontFamily: { sans:['-apple-system','BlinkMacSystemFont','"Segoe UI"','Inter','Roboto','Helvetica Neue','Arial','sans-serif'], mono:['ui-monospace','SFMono-Regular','Menlo','Consolas','monospace'] }
+}}};
+</script>
+<style>
+  html{scroll-behavior:smooth}
+  body{background:#09090b}
+  .tnum{font-variant-numeric:tabular-nums}
+  :focus-visible{outline:2px solid #34d399;outline-offset:2px;border-radius:6px}
+  .dropzone{transition:border-color .2s ease,background-color .2s ease,box-shadow .2s ease}
+  .dropzone.drag,.dropzone:hover{border-color:rgba(52,211,153,.55);background:rgba(52,211,153,.05);box-shadow:0 0 0 4px rgba(52,211,153,.08)}
+  .seg button{transition:background-color .18s ease,color .18s ease}
+  .qbar{transition:width .9s cubic-bezier(.22,1,.36,1)}
+  .fade{animation:fade .35s ease both}
+  @keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  .toast{animation:fade .25s ease both}
+  .spinner{width:18px;height:18px;border-radius:9999px;border:2px solid rgba(5,46,34,.35);border-top-color:#052e22;animation:spin .7s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  table td,table th{white-space:nowrap}
+  .rowhover:hover td{background:rgba(255,255,255,.035)}
+  ::-webkit-scrollbar{height:8px;width:8px}::-webkit-scrollbar-thumb{background:#27272a;border-radius:8px}
+  @media (prefers-reduced-motion:reduce){
+    *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+    html{scroll-behavior:auto}
+  }
+</style>
+</head>
+<body class="bg-canvas text-zinc-100 font-sans antialiased min-h-screen">
+
+<header class="border-b border-line sticky top-0 z-40 bg-[#09090b]/90 backdrop-blur">
+  <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+    <a href="/" class="flex items-center gap-3 min-h-[44px]" aria-label="DataClean Studio home">
+      <span class="w-9 h-9 rounded-[10px] bg-accent text-accentdark flex items-center justify-center shrink-0" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 5h16M4 10h10M4 15h13M4 20h7"/></svg>
+      </span>
+      <span class="leading-tight">
+        <span class="block font-semibold tracking-tight text-[15px]">DataClean Studio</span>
+        <span class="block text-xs text-zinc-400">CSV &amp; Excel cleanup</span>
+      </span>
+    </a>
+    <span class="hidden sm:inline-flex items-center gap-2 text-xs text-zinc-400 border border-line rounded-full px-3 py-1.5 bg-card">
+      <span class="w-1.5 h-1.5 rounded-full bg-accent" aria-hidden="true"></span>
+      Runs locally in your browser session — files stay on this server
+    </span>
+  </div>
+</header>
+
+<main class="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
+  <div class="max-w-2xl">
+    <h1 class="text-3xl sm:text-4xl font-semibold tracking-tight text-balance">Clean messy spreadsheets in seconds.</h1>
+    <p class="mt-3 text-[15px] leading-relaxed text-zinc-400">Upload a CSV or Excel file, pick the fixes you want, and download a tidy copy. You&rsquo;ll see exactly what changed — and how much cleaner your data got.</p>
+  </div>
+
+  <div class="mt-8 grid lg:grid-cols-12 gap-5 items-start">
+    <!-- Upload -->
+    <section class="lg:col-span-7 bg-card border border-line rounded-2xl p-5 sm:p-6" aria-labelledby="upload-h">
+      <div class="flex items-baseline justify-between gap-3">
+        <h2 id="upload-h" class="text-base font-semibold">1 · Upload your file</h2>
+        <span class="text-xs text-zinc-400 tnum">Max 10 MB</span>
+      </div>
+
+      <div id="dropzone" class="dropzone mt-4 rounded-xl border border-dashed border-zinc-700 bg-raised/60 px-5 py-10 text-center cursor-pointer" tabindex="0" role="button" aria-controls="fileInput" aria-describedby="dropHint">
+        <svg class="mx-auto text-zinc-400" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m0 0 4 4m-4-4L8 8"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+        <p class="mt-3 font-medium">Drop your file here, or <span class="text-accent underline underline-offset-2">browse</span></p>
+        <p id="dropHint" class="mt-1 text-sm text-zinc-400">Your file is processed here and never shared.</p>
+        <p class="mt-4 flex flex-wrap justify-center gap-2" aria-label="Accepted formats">
+          <span class="text-[11px] font-semibold tracking-wide border border-line bg-card rounded-md px-2 py-1 text-zinc-300">.CSV</span>
+          <span class="text-[11px] font-semibold tracking-wide border border-line bg-card rounded-md px-2 py-1 text-zinc-300">.XLSX</span>
+        </p>
+      </div>
+      <input id="fileInput" type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="sr-only" aria-label="Choose a CSV or Excel file">
+
+      <div id="fileInfo" class="hidden mt-4 flex items-center justify-between gap-3 rounded-xl border border-line bg-raised px-4 py-3">
+        <div class="min-w-0">
+          <p id="fileName" class="truncate text-sm font-medium">—</p>
+          <p id="fileMeta" class="text-xs text-zinc-400 tnum">—</p>
+        </div>
+        <button id="clearFile" type="button" class="shrink-0 min-h-[44px] px-3 rounded-lg text-sm text-zinc-300 hover:bg-white/5">Remove</button>
+      </div>
+
+      <div class="mt-4 flex flex-col sm:flex-row sm:items-center gap-3">
+        <button id="sampleBtn" type="button" class="min-h-[44px] px-4 rounded-xl border border-line bg-raised hover:bg-[#202024] text-sm font-medium inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+          Try the sample dataset
+        </button>
+        <p class="text-xs leading-relaxed text-zinc-400">No file handy? One click loads a messy customer list so you can see every fix in action.</p>
+      </div>
+    </section>
+
+    <!-- Rules -->
+    <section class="lg:col-span-5 lg:sticky lg:top-24 bg-card border border-line rounded-2xl p-5 sm:p-6" aria-labelledby="rules-h">
+      <h2 id="rules-h" class="text-base font-semibold">2 · Choose your fixes</h2>
+
+      <fieldset class="mt-5">
+        <legend class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Structure</legend>
+        <div class="mt-2 divide-y divide-line">
+          <label class="flex items-center justify-between gap-4 min-h-[52px] py-2 cursor-pointer">
+            <span><span class="block text-sm font-medium">Drop exact duplicates</span><span class="block text-xs text-zinc-400 mt-0.5">Remove rows that repeat word for word</span></span>
+            <input type="checkbox" id="r-dup" class="peer sr-only" checked>
+            <span class="switch" aria-hidden="true"></span>
+          </label>
+          <label class="flex items-center justify-between gap-4 min-h-[52px] py-2 cursor-pointer">
+            <span><span class="block text-sm font-medium">Drop empty rows</span><span class="block text-xs text-zinc-400 mt-0.5">Clear out fully blank lines</span></span>
+            <input type="checkbox" id="r-emptyrows" class="peer sr-only" checked>
+            <span class="switch" aria-hidden="true"></span>
+          </label>
+          <label class="flex items-center justify-between gap-4 min-h-[52px] py-2 cursor-pointer">
+            <span><span class="block text-sm font-medium">Drop empty columns</span><span class="block text-xs text-zinc-400 mt-0.5">Remove columns with no values</span></span>
+            <input type="checkbox" id="r-emptycols" class="peer sr-only" checked>
+            <span class="switch" aria-hidden="true"></span>
+          </label>
+        </div>
+      </fieldset>
+
+      <fieldset class="mt-6">
+        <legend class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Text &amp; formatting</legend>
+        <div class="mt-2 divide-y divide-line">
+          <label class="flex items-center justify-between gap-4 min-h-[52px] py-2 cursor-pointer">
+            <span><span class="block text-sm font-medium">Trim whitespace</span><span class="block text-xs text-zinc-400 mt-0.5">Strip stray spaces around values</span></span>
+            <input type="checkbox" id="r-trim" class="peer sr-only" checked>
+            <span class="switch" aria-hidden="true"></span>
+          </label>
+          <label class="flex items-center justify-between gap-4 min-h-[52px] py-2 cursor-pointer">
+            <span><span class="block text-sm font-medium">Lowercase email addresses</span><span class="block text-xs text-zinc-400 mt-0.5">Make every email match case-wise</span></span>
+            <input type="checkbox" id="r-emails" class="peer sr-only" checked>
+            <span class="switch" aria-hidden="true"></span>
+          </label>
+          <label class="flex items-center justify-between gap-4 min-h-[52px] py-2 cursor-pointer">
+            <span><span class="block text-sm font-medium">Standardize dates</span><span class="block text-xs text-zinc-400 mt-0.5">Rewrite dates as YYYY-MM-DD</span></span>
+            <input type="checkbox" id="r-dates" class="peer sr-only" checked>
+            <span class="switch" aria-hidden="true"></span>
+          </label>
+        </div>
+        <div class="mt-4">
+          <label for="headerStyle" class="text-sm font-medium">Column headers</label>
+          <p class="text-xs text-zinc-400 mt-0.5">Snake case suits code and databases; Title Case suits reports.</p>
+          <select id="headerStyle" class="mt-2 w-full min-h-[44px] rounded-lg bg-raised border border-line px-3 text-sm text-zinc-100">
+            <option value="snake_case" selected>snake_case — e.g. annual_spend</option>
+            <option value="title_case">Title Case — e.g. Annual Spend</option>
+            <option value="keep">Keep original headers</option>
+          </select>
+        </div>
+      </fieldset>
+
+      <fieldset class="mt-6">
+        <legend class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Missing values</legend>
+        <p class="text-xs text-zinc-400 mt-1">What should happen where a cell is blank?</p>
+        <div class="seg mt-3 grid grid-cols-3 gap-1 rounded-xl bg-raised border border-line p-1" role="radiogroup" aria-label="Missing value handling">
+          <button type="button" data-missing="fill" role="radio" aria-checked="true" class="min-h-[44px] rounded-lg px-2 text-[13px] font-medium bg-[#27272a] text-white">Fill in</button>
+          <button type="button" data-missing="drop" role="radio" aria-checked="false" class="min-h-[44px] rounded-lg px-2 text-[13px] font-medium text-zinc-400 hover:text-zinc-100">Drop rows</button>
+          <button type="button" data-missing="keep" role="radio" aria-checked="false" class="min-h-[44px] rounded-lg px-2 text-[13px] font-medium text-zinc-400 hover:text-zinc-100">Keep blanks</button>
+        </div>
+        <p class="text-xs text-zinc-400 mt-2">&ldquo;Fill in&rdquo; puts 0 in number columns and N/A elsewhere.</p>
+      </fieldset>
+
+      <button id="cleanBtn" type="button" disabled class="mt-6 w-full min-h-[48px] rounded-xl bg-accent text-accentdark font-semibold text-[15px] inline-flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[#6ee7b7] transition-colors">
+        <span id="cleanLabel">Clean data</span>
+        <span id="cleanSpinner" class="spinner hidden" aria-hidden="true"></span>
+      </button>
+      <p id="runStatus" class="mt-3 text-center text-sm text-zinc-400 min-h-[20px]" aria-hidden="true">Add a file to get started.</p>
+      <p id="liveStatus" class="sr-only" aria-live="polite"></p>
+    </section>
+  </div>
+
+  <!-- Results -->
+  <section id="results" class="mt-5 bg-card border border-line rounded-2xl p-5 sm:p-6" aria-labelledby="results-h">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <h2 id="results-h" class="text-base font-semibold">3 · Results</h2>
+      <p id="resultMeta" class="text-xs text-zinc-400 tnum">Nothing cleaned yet</p>
+    </div>
+
+    <div class="mt-5 grid sm:grid-cols-2 gap-4">
+      <div class="rounded-xl bg-raised border border-line p-4">
+        <p class="text-xs font-medium uppercase tracking-wider text-zinc-400">Data quality — before</p>
+        <p class="mt-1 text-2xl font-semibold tnum"><span id="qBefore">—</span><span class="text-sm text-zinc-400 font-normal"> /100</span></p>
+        <div class="mt-3 h-2 rounded-full bg-[#27272a] overflow-hidden" role="img" aria-label="Quality before cleaning">
+          <div id="qBeforeBar" class="qbar h-full rounded-full bg-zinc-500" style="width:0%"></div>
+        </div>
+      </div>
+      <div class="rounded-xl bg-raised border border-line p-4">
+        <p class="text-xs font-medium uppercase tracking-wider text-zinc-400">Data quality — after</p>
+        <p class="mt-1 text-2xl font-semibold tnum"><span id="qAfter">—</span><span class="text-sm text-zinc-400 font-normal"> /100</span> <span id="qDelta" class="hidden ml-1 align-middle text-xs font-semibold text-accent border border-emerald-400/30 bg-emerald-400/10 rounded-full px-2 py-0.5"></span></p>
+        <div class="mt-3 h-2 rounded-full bg-[#27272a] overflow-hidden" role="img" aria-label="Quality after cleaning">
+          <div id="qAfterBar" class="qbar h-full rounded-full bg-accent" style="width:0%"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="mt-4 grid grid-cols-2 lg:grid-cols-4 gap-3" aria-label="Cleaning summary">
+      <div class="rounded-xl border border-line bg-raised p-4"><p class="text-xs text-zinc-400">Rows cleaned</p><p id="k-rows" class="mt-1 text-[22px] leading-none font-semibold tnum">—</p><p id="k-rows-sub" class="mt-1.5 text-xs text-zinc-400 tnum">—</p></div>
+      <div class="rounded-xl border border-line bg-raised p-4"><p class="text-xs text-zinc-400">Duplicates dropped</p><p id="k-dups" class="mt-1 text-[22px] leading-none font-semibold tnum">—</p><p id="k-dups-sub" class="mt-1.5 text-xs text-zinc-400">exact matches</p></div>
+      <div class="rounded-xl border border-line bg-raised p-4"><p class="text-xs text-zinc-400">Whitespace fixed</p><p id="k-ws" class="mt-1 text-[22px] leading-none font-semibold tnum">—</p><p id="k-ws-sub" class="mt-1.5 text-xs text-zinc-400">cells trimmed</p></div>
+      <div class="rounded-xl border border-line bg-raised p-4"><p class="text-xs text-zinc-400">Missing values handled</p><p id="k-miss" class="mt-1 text-[22px] leading-none font-semibold tnum">—</p><p id="k-miss-sub" class="mt-1.5 text-xs text-zinc-400">blanks filled or dropped</p></div>
+    </div>
+
+    <div class="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div class="seg inline-flex rounded-xl bg-raised border border-line p-1 self-start max-w-full" role="tablist" aria-label="Preview">
+        <button type="button" role="tab" data-tab="after" aria-selected="true" class="min-h-[44px] px-3 sm:px-4 rounded-lg text-sm font-medium bg-[#27272a] text-white whitespace-nowrap">After <span class="hidden sm:inline">(Cleaned)</span></button>
+        <button type="button" role="tab" data-tab="before" aria-selected="false" class="min-h-[44px] px-3 sm:px-4 rounded-lg text-sm font-medium text-zinc-400 hover:text-zinc-100 whitespace-nowrap">Before <span class="hidden sm:inline">(Raw)</span></button>
+        <button type="button" role="tab" data-tab="changes" aria-selected="false" class="min-h-[44px] px-3 sm:px-4 rounded-lg text-sm font-medium text-zinc-400 hover:text-zinc-100 whitespace-nowrap">Changes</button>
+      </div>
+      <div id="downloads" class="hidden flex-col sm:flex-row gap-2">
+        <a id="dlCsv" href="#" class="min-h-[44px] px-4 rounded-xl bg-accent text-accentdark font-semibold text-sm inline-flex items-center justify-center gap-2 hover:bg-[#6ee7b7]">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+          Download CSV
+        </a>
+        <a id="dlXlsx" href="#" class="min-h-[44px] px-4 rounded-xl border border-line bg-raised font-medium text-sm inline-flex items-center justify-center gap-2 hover:bg-[#202024]">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+          Download Excel (.xlsx)
+        </a>
+      </div>
+    </div>
+
+    <div id="tableWrap" class="mt-4 rounded-xl border border-line overflow-hidden">
+      <div id="emptyState" class="px-5 py-14 text-center">
+        <p class="font-medium text-zinc-300">No preview yet</p>
+        <p class="mt-1 text-sm text-zinc-400">Upload a file and run a clean — the first 15 rows will appear here.</p>
+      </div>
+      <div id="tableScroll" class="hidden max-h-[440px] overflow-auto">
+        <table class="w-full text-sm border-collapse" id="previewTable">
+          <thead class="sticky top-0 z-10"><tr id="previewHead" class="bg-[#1c1c1f] text-left"></tr></thead>
+          <tbody id="previewBody"></tbody>
+        </table>
+      </div>
+    </div>
+    <p id="tableCaption" class="mt-2 text-xs text-zinc-400 tnum"></p>
+  </section>
+
+  <footer class="mt-8 pb-4 text-center text-xs text-zinc-400">
+    DataClean Studio cleans duplicates, whitespace, casing, dates and gaps — then hands the file back. Nothing is stored beyond your session.
+  </footer>
+</main>
+
+<div id="toasts" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 w-[calc(100%-2rem)] max-w-sm" aria-live="polite"></div>
+
+<style>
+  /* iOS-style switch, built on the hidden checkbox */
+  .switch{position:relative;flex:none;width:52px;height:32px;border-radius:9999px;background:#3f3f46;transition:background-color .2s ease}
+  .switch::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:9999px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.45);transition:transform .2s ease}
+  input:checked + .switch{background:#10b981}
+  input:checked + .switch::after{transform:translateX(20px)}
+  input:focus-visible + .switch{outline:2px solid #34d399;outline-offset:3px}
+  @media (prefers-reduced-motion:reduce){.switch::after{transition:none}}
+</style>
+
+<script>
+const $ = id => document.getElementById(id);
+const els = { dz:$('dropzone'), input:$('fileInput'), info:$('fileInfo'), name:$('fileName'), meta:$('fileMeta'),
+  clean:$('cleanBtn'), cleanLabel:$('cleanLabel'), spinner:$('cleanSpinner'), live:$('liveStatus'), runStatus:$('runStatus') };
+let selectedFile = null, result = null, activeTab = 'after', missingMode = 'fill';
+
+function toast(msg, ok=false){
+  const t = document.createElement('div');
+  t.className = 'toast rounded-xl border px-4 py-3 text-sm shadow-2xl flex gap-3 items-start ' + (ok ? 'bg-[#0f1f1a] border-emerald-400/30 text-emerald-100' : 'bg-[#221115] border-red-400/30 text-red-100');
+  t.setAttribute('role', ok ? 'status' : 'alert');
+  t.innerHTML = '<span class="mt-0.5 shrink-0" aria-hidden="true">' + (ok
+    ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>'
+    : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 8v5m0 3.5v.5"/><circle cx="12" cy="12" r="10"/></svg>') + '</span><span></span>';
+  t.lastElementChild.textContent = msg;
+  $('toasts').appendChild(t);
+  setTimeout(() => t.remove(), 5200);
+}
+function announce(msg){ els.live.textContent = msg; els.runStatus.textContent = msg; }
+const fmtBytes = b => b < 1024 ? b + ' B' : b < 1048576 ? (b/1024).toFixed(1) + ' KB' : (b/1048576).toFixed(1) + ' MB';
+const fmtNum = n => n.toLocaleString('en-US');
+
+function setFile(file){
+  if(!file) return;
+  const name = file.name.toLowerCase();
+  if(!(name.endsWith('.csv') || name.endsWith('.xlsx'))){ toast('That file type won\'t work here. Please choose a .csv or .xlsx file.'); return; }
+  if(file.size === 0){ toast('That file is empty. Choose a file with some data in it.'); return; }
+  if(file.size > 10*1024*1024){ toast('That file is over 10 MB. Try a smaller export.'); return; }
+  selectedFile = file; result = null;
+  els.name.textContent = file.name;
+  els.meta.textContent = fmtBytes(file.size) + ' · ready to clean';
+  els.info.classList.remove('hidden'); els.info.classList.add('flex');
+  els.clean.disabled = false;
+  announce(file.name + ' loaded. Choose your fixes, then clean.');
+  hideDownloads();
+}
+function clearFile(){
+  selectedFile = null; els.input.value = '';
+  els.info.classList.add('hidden'); els.info.classList.remove('flex');
+  els.clean.disabled = true; announce('Add a file to get started.');
+}
+$('clearFile').addEventListener('click', clearFile);
+els.dz.addEventListener('click', () => els.input.click());
+els.dz.addEventListener('keydown', e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); els.input.click(); }});
+els.input.addEventListener('change', () => setFile(els.input.files[0]));
+['dragenter','dragover'].forEach(ev => els.dz.addEventListener(ev, e => { e.preventDefault(); els.dz.classList.add('drag'); }));
+['dragleave','drop'].forEach(ev => els.dz.addEventListener(ev, e => { e.preventDefault(); els.dz.classList.remove('drag'); }));
+els.dz.addEventListener('drop', e => setFile(e.dataTransfer.files[0]));
+
+// Missing-value segmented radios
+document.querySelectorAll('[data-missing]').forEach(btn => btn.addEventListener('click', () => {
+  missingMode = btn.dataset.missing;
+  document.querySelectorAll('[data-missing]').forEach(b => {
+    const on = b === btn;
+    b.setAttribute('aria-checked', on);
+    b.classList.toggle('bg-[#27272a]', on); b.classList.toggle('text-white', on); b.classList.toggle('text-zinc-400', !on);
+  });
+}));
+
+function setBusy(busy){
+  els.clean.disabled = busy || !selectedFile;
+  els.spinner.classList.toggle('hidden', !busy);
+  els.cleanLabel.textContent = busy ? 'Cleaning…' : 'Clean data';
+}
+function hideDownloads(){ $('downloads').classList.add('hidden'); $('downloads').classList.remove('flex'); }
+
+async function runClean(file){
+  setBusy(true); announce('Cleaning your file…');
+  try{
+    const fd = new FormData();
+    fd.append('file', file);
+    fd.append('trim_whitespace', $('r-trim').checked);
+    fd.append('drop_duplicates', $('r-dup').checked);
+    fd.append('drop_empty_rows', $('r-emptyrows').checked);
+    fd.append('drop_empty_columns', $('r-emptycols').checked);
+    fd.append('normalize_emails', $('r-emails').checked);
+    fd.append('standardize_dates', $('r-dates').checked);
+    fd.append('header_style', $('headerStyle').value);
+    fd.append('missing_mode', missingMode);
+    const res = await fetch('/api/clean', { method:'POST', body:fd });
+    const data = await res.json().catch(() => ({}));
+    if(!res.ok) throw new Error(data.detail || 'Something went wrong while cleaning. Please try again.');
+    result = data;
+    renderResult(data);
+    const msg = fmtNum(data.rows_cleaned) + ' rows cleaned in ' + data.elapsed_s.toFixed(2) + 's';
+    announce(msg);
+    document.getElementById('results').scrollIntoView({ behavior:'smooth', block:'nearest' });
+  }catch(err){
+    toast(err.message === 'Failed to fetch' ? 'Couldn\'t reach the server. Check your connection and try again.' : err.message);
+    announce('Cleaning failed. See the message on screen.');
+  }finally{ setBusy(false); }
+}
+els.clean.addEventListener('click', () => selectedFile && runClean(selectedFile));
+
+$('sampleBtn').addEventListener('click', async () => {
+  try{
+    announce('Loading the sample dataset…');
+    const res = await fetch('/api/sample');
+    if(!res.ok) throw new Error('sample');
+    const blob = await res.blob();
+    const file = new File([blob], 'sample_messy_customers.csv', { type:'text/csv' });
+    setFile(file);
+    if(selectedFile) runClean(file);
+  }catch(e){ toast('Couldn\'t load the sample dataset. Please try again.'); }
+});
+
+function renderResult(d){
+  $('qBefore').textContent = d.quality_before;
+  $('qAfter').textContent = d.quality_after;
+  requestAnimationFrame(() => {
+    $('qBeforeBar').style.width = d.quality_before + '%';
+    $('qAfterBar').style.width = d.quality_after + '%';
+  });
+  const delta = d.quality_after - d.quality_before;
+  const chip = $('qDelta');
+  chip.classList.toggle('hidden', delta <= 0);
+  if(delta > 0) chip.textContent = '+' + delta + ' pts';
+  $('qBeforeBar').parentElement.setAttribute('aria-label', 'Quality before cleaning: ' + d.quality_before + ' out of 100');
+  $('qAfterBar').parentElement.setAttribute('aria-label', 'Quality after cleaning: ' + d.quality_after + ' out of 100');
+
+  $('k-rows').textContent = fmtNum(d.rows_cleaned);
+  $('k-rows-sub').textContent = fmtNum(d.rows_before) + ' → ' + fmtNum(d.rows_after) + ' rows';
+  $('k-dups').textContent = fmtNum(d.duplicates_dropped);
+  $('k-dups-sub').textContent = fmtNum(d.empty_rows_dropped) + ' empty rows also dropped';
+  $('k-ws').textContent = fmtNum(d.whitespace_fixed);
+  $('k-miss').textContent = fmtNum(d.missing_handled);
+  $('k-miss-sub').textContent = fmtNum(d.empty_columns_dropped) + ' empty columns dropped';
+  $('resultMeta').textContent = d.filename + ' · ' + d.elapsed_s.toFixed(2) + 's';
+
+  $('dlCsv').href = '/api/export/' + d.job_id + '/csv';
+  $('dlXlsx').href = '/api/export/' + d.job_id + '/xlsx';
+  $('downloads').classList.remove('hidden'); $('downloads').classList.add('flex');
+  renderTable();
+}
+
+const monoRe = /@|^\d{4}-\d{2}-\d{2}$|^[A-Za-z]{2,}-?\d+$|^\d{4}[-/]|^[A-Z][a-z]{2} \d|^\d{1,2}[-/]\d/;
+function cellClass(v){ return 'px-3 py-2.5 border-b border-line text-zinc-300' + (monoRe.test(v) ? ' font-mono text-[12.5px]' : ''); }
+function renderTable(){
+  if(!result) return;
+  document.querySelectorAll('[data-tab]').forEach(b => {
+    const on = b.dataset.tab === activeTab;
+    b.setAttribute('aria-selected', on);
+    b.classList.toggle('bg-[#27272a]', on); b.classList.toggle('text-white', on); b.classList.toggle('text-zinc-400', !on);
+  });
+  $('emptyState').classList.add('hidden');
+  $('tableScroll').classList.remove('hidden');
+  const head = $('previewHead'), body = $('previewBody');
+  head.innerHTML = ''; body.innerHTML = '';
+  let caption = '';
+  if(activeTab === 'changes'){
+    const cols = ['Column (after)','Was','Whitespace','Emails','Dates','Missing handled'];
+    cols.forEach((c,i) => { const th = document.createElement('th'); th.scope='col'; th.className='px-3 py-3 text-xs font-semibold uppercase tracking-wider text-zinc-400'; th.textContent=c; head.appendChild(th); });
+    result.per_column.forEach(c => {
+      const tr = document.createElement('tr'); tr.className='rowhover';
+      [c.cleaned, c.original, c.whitespace_fixed, c.emails_normalized, c.dates_normalized, c.missing_handled].forEach((v,i) => {
+        const td = document.createElement('td'); td.className = cellClass(String(v)) + (i>1 ? ' tnum text-right' : '');
+        td.textContent = (i===1 && c.original===c.cleaned) ? '—' : String(v); tr.appendChild(td);
+      });
+      body.appendChild(tr);
+    });
+    caption = 'First ' + Math.min(15, result.preview_after.total_rows) + ' of ' + fmtNum(result.preview_after.total_rows) + ' cleaned rows · ' + fmtNum(result.columns_after) + ' columns';
+  } else {
+    const p = activeTab === 'after' ? result.preview_after : result.preview_before;
+    p.columns.forEach(c => { const th = document.createElement('th'); th.scope='col'; th.className='px-3 py-3 text-xs font-semibold uppercase tracking-wider text-zinc-400 font-mono'; th.textContent=c; head.appendChild(th); });
+    p.rows.forEach(r => {
+      const tr = document.createElement('tr'); tr.className='rowhover';
+      r.forEach(v => { const td = document.createElement('td'); td.className = cellClass(v); td.textContent = v === '' ? '—' : v; if(v==='') td.classList.add('text-zinc-500'); tr.appendChild(td); });
+      body.appendChild(tr);
+    });
+    caption = (activeTab === 'after' ? 'Cleaned' : 'Raw') + ' preview — showing ' + p.rows.length + ' of ' + fmtNum(p.total_rows) + ' rows';
+  }
+  $('tableCaption').textContent = caption;
+  $('tableWrap').classList.remove('fade'); void $('tableWrap').offsetWidth; $('tableWrap').classList.add('fade');
+}
+document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => { activeTab = b.dataset.tab; renderTable(); }));
+</script>
+</body>
+</html>
